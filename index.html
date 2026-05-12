@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Pac-Man Easy Mode</title>
+    <style>
+        body { background: #000; color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; font-family: sans-serif; }
+        canvas { border: 2px solid #333; background-color: #000; }
+        #ui { margin-bottom: 10px; font-size: 24px; color: #ffff00; font-weight: bold; }
+        .hint { margin-top: 10px; color: #888; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div id="ui">SCORE: <span id="score">0</span></div>
+    <canvas id="gameCanvas" width="400" height="380"></canvas>
+    <div class="hint">ゴーストの速度を50%に落としました。ゆっくり攻略できます。</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+
+const TILE = 20;
+const SPEED = 2; // プレイヤーの基本速度
+
+const map = [
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+    [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+    [1,0,1,1,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,1],
+    [1,0,0,0,0,1,1,0,1,1,1,0,1,1,0,0,0,0,0,1],
+    [1,1,1,1,0,1,0,0,0,0,0,0,0,1,0,1,1,1,1,1],
+    [1,2,2,0,0,1,0,1,1,2,1,1,0,1,0,0,2,2,2,1],
+    [1,1,1,1,0,0,0,1,2,2,2,1,0,0,0,1,1,1,1,1],
+    [1,2,2,0,0,1,0,1,1,1,1,1,0,1,0,0,2,2,2,1],
+    [1,1,1,1,0,1,0,0,0,0,0,0,0,1,0,1,1,1,1,1],
+    [1,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0,1],
+    [1,0,1,1,1,1,0,0,0,1,0,0,0,1,1,1,1,1,0,1],
+    [1,0,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0,0,0,1],
+    [1,1,1,0,1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,0,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,0,1],
+    [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+];
+
+const player = { x: TILE, y: TILE, dir: 0, nextDir: 0, score: 0 };
+const ghosts = [
+    { x: 9*TILE, y: 7*TILE, color: '#ff0000', dir: 1, frameCnt: 0 },
+    { x: 10*TILE, y: 7*TILE, color: '#ffb8ff', dir: 2, frameCnt: 0 },
+    { x: 9*TILE, y: 8*TILE, color: '#00ffff', dir: 3, frameCnt: 0 }
+];
+
+function getMap(x, y) {
+    const col = Math.floor(x / TILE);
+    const row = Math.floor(y / TILE);
+    return map[row] ? map[row][col] : 1;
+}
+
+function update() {
+    // プレイヤー移動
+    if (player.x % TILE === 0 && player.y % TILE === 0) {
+        let canTurn = false;
+        if (player.nextDir === 1 && getMap(player.x, player.y - TILE) !== 1) canTurn = true;
+        if (player.nextDir === 2 && getMap(player.x + TILE, player.y) !== 1) canTurn = true;
+        if (player.nextDir === 3 && getMap(player.x, player.y + TILE) !== 1) canTurn = true;
+        if (player.nextDir === 4 && getMap(player.x - TILE, player.y) !== 1) canTurn = true;
+        if (canTurn) player.dir = player.nextDir;
+
+        if (player.dir === 1 && getMap(player.x, player.y - TILE) === 1) player.dir = 0;
+        if (player.dir === 2 && getMap(player.x + TILE, player.y) === 1) player.dir = 0;
+        if (player.dir === 3 && getMap(player.x, player.y + TILE) === 1) player.dir = 0;
+        if (player.dir === 4 && getMap(player.x - TILE, player.y) === 1) player.dir = 0;
+
+        const r = player.y / TILE;
+        const c = player.x / TILE;
+        if (map[r][c] === 0) {
+            map[r][c] = 2;
+            player.score += 10;
+            scoreEl.innerText = player.score;
+        }
+    }
+    if (player.dir === 1) player.y -= SPEED;
+    if (player.dir === 2) player.x += SPEED;
+    if (player.dir === 3) player.y += SPEED;
+    if (player.dir === 4) player.x -= SPEED;
+
+    // ゴースト移動 (難易度調整版)
+    ghosts.forEach(g => {
+        g.frameCnt++;
+        // 2フレームに1回だけ処理（速度50%）
+        if (g.frameCnt % 2 !== 0) return;
+
+        if (g.x % TILE === 0 && g.y % TILE === 0) {
+            const possibleDirs = [];
+            const dirs = [
+                {d: 1, x: g.x, y: g.y - TILE},
+                {d: 2, x: g.x + TILE, y: g.y},
+                {d: 3, x: g.x, y: g.y + TILE},
+                {d: 4, x: g.x - TILE, y: g.y}
+            ];
+            dirs.forEach(opt => {
+                if (getMap(opt.x, opt.y) !== 1) {
+                    const opDir = (g.dir === 1) ? 3 : (g.dir === 2) ? 4 : (g.dir === 3) ? 1 : (g.dir === 4) ? 2 : 0;
+                    if (opt.d !== opDir) possibleDirs.push(opt);
+                }
+            });
+
+            if (possibleDirs.length > 0) {
+                possibleDirs.sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y));
+                g.dir = possibleDirs[0].d;
+            } else {
+                g.dir = (g.dir === 1) ? 3 : (g.dir === 2) ? 4 : (g.dir === 3) ? 1 : 2;
+            }
+        }
+        if (g.dir === 1) g.y -= SPEED;
+        if (g.dir === 2) g.x += SPEED;
+        if (g.dir === 3) g.y += SPEED;
+        if (g.dir === 4) g.x -= SPEED;
+
+        if (Math.abs(player.x - g.x) < 15 && Math.abs(player.y - g.y) < 15) {
+            alert("GAME OVER! SCORE: " + player.score);
+            location.reload();
+        }
+    });
+}
+
+function draw() {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let r = 0; r < map.length; r++) {
+        for (let c = 0; c < map[r].length; c++) {
+            if (map[r][c] === 1) {
+                ctx.fillStyle = "#1919A6";
+                ctx.fillRect(c * TILE + 1, r * TILE + 1, TILE - 2, TILE - 2);
+            } else if (map[r][c] === 0) {
+                ctx.fillStyle = "#FFB8AE";
+                ctx.beginPath();
+                ctx.arc(c * TILE + 10, r * TILE + 10, 2, 0, 7);
+                ctx.fill();
+            }
+        }
+    }
+    // プレイヤー
+    ctx.fillStyle = "#FFFF00";
+    ctx.beginPath();
+    const rot = [0, 1.5, 0, 0.5, 1][player.dir] || 0;
+    ctx.moveTo(player.x + 10, player.y + 10);
+    ctx.arc(player.x + 10, player.y + 10, 8, (rot + 0.15) * Math.PI, (rot + 1.85) * Math.PI);
+    ctx.fill();
+    // ゴースト
+    ghosts.forEach(g => {
+        ctx.fillStyle = g.color;
+        ctx.beginPath();
+        ctx.arc(g.x + 10, g.y + 10, 9, Math.PI, 0);
+        ctx.lineTo(g.x + 19, g.y + 19);
+        ctx.lineTo(g.x + 1, g.y + 19);
+        ctx.fill();
+    });
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp') player.nextDir = 1;
+    if (e.key === 'ArrowRight') player.nextDir = 2;
+    if (e.key === 'ArrowDown') player.nextDir = 3;
+    if (e.key === 'ArrowLeft') player.nextDir = 4;
+});
+
+loop();
+</script>
+</body>
+</html>
